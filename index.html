@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coin check">
+<title>Coin check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff);--mute:light-dark(#555,#aaa);--line:light-dark(#ddd,#2a2a2a);--mint:#b8f5d0;--red:light-dark(#c4122f,#ff6b7f);--amber:light-dark(#9a5b00,#ffc861);--green:light-dark(#0a7a3d,#6fe3a0)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,6vw,46px)}h2{font-size:24px}
+.top{background:var(--mint);color:#000;padding:28px 16px 22px}
+.w{max-width:820px;margin:auto}
+main{padding:0 16px 40px}
+form{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+input{flex:1 1 260px;font:16px Inter,sans-serif;min-height:48px;padding:0 14px;border:2px solid #000;background:#fff;color:#000}
+button{min-height:48px;padding:0 18px;font:600 16px Inter,sans-serif;border:0;background:#000;color:#fff;cursor:pointer}
+button.alt{background:transparent;color:#000;border:2px solid #000}
+button:focus-visible,input:focus-visible{outline:3px solid #000;outline-offset:2px}
+.hint{font-size:14px;margin:10px 0 0}
+#out{margin-top:24px}
+.coin{display:flex;gap:14px;align-items:center}
+.coin img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--line)}
+.coin p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.verdict{margin:18px 0;padding:18px;color:#000}
+.verdict h2{font-size:28px}.verdict p{margin:6px 0 0}
+.v-fail{background:#ffd0d7}.v-warn{background:#ffe7b0}.v-pass{background:var(--mint)}
+ul{list-style:none;padding:0;margin:0}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.row b{display:block}.row small{color:var(--mute);font-size:14px;display:block}
+.row .val{font-weight:600;text-align:right;white-space:nowrap}
+.dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#000;margin-top:2px}
+.pass .dot{background:#6fe3a0}.fail .dot{background:#ff8fa0}.unknown .dot{background:#ffd27a}
+.pass .val{color:var(--green)}.fail .val{color:var(--red)}.unknown .val{color:var(--amber)}
+.plan{margin-top:22px;border:2px solid var(--ink);padding:16px}
+.plan h2{margin-bottom:8px}.plan div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.plan div:last-child{border:0}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.links a,.links button{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--ink);color:var(--ink);background:transparent;text-decoration:none;font:600 15px Inter,sans-serif}
+.err{background:#ffd0d7;color:#000;padding:14px}
+.hist{margin-top:30px}.hist h2{font-size:18px;margin-bottom:6px}
+.hist button{display:flex;width:100%;justify-content:space-between;background:transparent;color:var(--ink);border-bottom:1px solid var(--line);font-weight:400;padding:0 4px}
+.foot{font-size:13px;color:var(--mute);margin-top:26px}
+.load{color:var(--mute);padding:20px 0}
+@media (prefers-reduced-motion:no-preference){.load::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px}@keyframes s{to{transform:rotate(360deg)}}}
+</style>
+</head>
+<body>
+<header class="top"><div class="w">
+<h1>Does this coin fit my rules?</h1>
+<form id="f"><input id="q" placeholder="Paste a coin link or address" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="alt" id="paste">Paste</button><button type="submit">Check</button></form>
+<p class="hint">Works with Axiom, DexScreener, pump.fun or Solscan links, or the bare address.</p>
+</div></header>
+<main class="w"><div id="out"></div><div class="hist" id="hist"></div>
+<p class="foot">Data: DexScreener and RugCheck, fetched live when you tap Check. "Fits your rules" is not a promise the coin is safe: a coin can pass every check and still dump. Bundles and snipers use RugCheck's insider-wallet estimate, which can differ from Axiom's numbers.</p>
+</main>
+<script>
+{
+// ---- your rules (edit here) ----
+const R={minMig:5,maxMig:15,devMax:5,top10Max:30,insiderMax:15,minLiq:15000,minVol5:3000,minBuys5:20,size:0.2,feePct:1,txFee:0.002,sl:-35,timeStop:60};
+const CURVES=['pumpfun','bags','launchlab','meteoradbc','moonshot','moonit','boop','believe'];
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>n==null?'?':'$'+(n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':Math.round(n));
+const pct=n=>n==null?'?':n.toFixed(n<10?1:0)+'%';
+const hm=d=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+
+async function get(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}
+  finally{clearTimeout(t)}
+}
+function addrs(text){return (text.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g)||[])}
+
+async function resolve(text){
+  const list=addrs(text);
+  if(!list.length)throw new Error('No Solana address found in what you pasted.');
+  for(const a of list.reverse()){
+    let pairs=await get('https://api.dexscreener.com/tokens/v1/solana/'+a).catch(()=>[]);
+    if(Array.isArray(pairs)&&pairs.length)return {mint:a,pairs};
+    const p=await get('https://api.dexscreener.com/latest/dex/pairs/solana/'+a).catch(()=>null);
+    const base=p?.pairs?.[0]?.baseToken?.address;
+    if(base){pairs=await get('https://api.dexscreener.com/tokens/v1/solana/'+base).catch(()=>p.pairs);return {mint:base,pairs}}
+  }
+  return {mint:list[0],pairs:[]};
+}
+
+function evaluate(mint,pairs,rc){
+  const rows=[],add=(st,name,val,note)=>rows.push({st,name,val,note});
+  const own=pairs.filter(p=>p.baseToken?.address===mint);
+  const amm=own.filter(p=>!CURVES.includes(p.dexId)).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));
+  const main=amm[0]||own.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
+  const now=Date.now();
+  // migration
+  if(!own.length)add('unknown','Migrated','no pairs','DexScreener has no trading pair for this coin yet.');
+  else if(!amm.length)add('fail','Migrated','still on curve',`Only on ${main.dexId}. Your rule: skip until it migrates.`);
+  else add('pass','Migrated','yes',`Trading on ${main.dexId}.`);
+  // timing
+  if(amm.length&&main.pairCreatedAt){
+    const m=(now-main.pairCreatedAt)/60000;
+    const label=m<120?Math.round(m)+' min':m<2880?(m/60).toFixed(1)+' h':Math.round(m/1440)+' days';
+    add(m<R.minMig?'unknown':m<=R.maxMig?'pass':'fail','Time since migration',label,
+      m<R.minMig?`Too early: wait until ${R.minMig} min.`:m<=R.maxMig?`Inside your ${R.minMig}-${R.maxMig} min window.`:`Past your ${R.maxMig}-min entry window.`);
+  }
+  const tok=rc?.token;
+  if(!rc){add('unknown','RugCheck','unavailable','Could not load the RugCheck report: check mint/freeze, dev, holders on Axiom.');}
+  else{
+    add(tok?.mintAuthority==null?'pass':'fail','Mint authority',tok?.mintAuthority==null?'revoked':'ENABLED','If enabled, the dev can print more coins.');
+    add(tok?.freezeAuthority==null?'pass':'fail','Freeze authority',tok?.freezeAuthority==null?'revoked':'ENABLED','If enabled, the dev can freeze your coins so you can\'t sell.');
+    const sup=tok?.supply;
+    if(rc.creator&&sup){const d=100*(rc.creatorBalance||0)/sup;add(d<R.devMax?'pass':'fail','Dev holdings',pct(d),`Your rule: under ${R.devMax}%.`)}
+    else add('unknown','Dev holdings','?','Dev wallet not reported: check on Axiom.');
+    const risks=rc.risks||[];
+    const rugHist=risks.find(r=>/rug/i.test(r.name||''));
+    const others=(rc.creatorTokens||[]).length;
+    add(rugHist||rc.rugged?'fail':'pass','Dev rug history',rugHist||rc.rugged?'RUGS FOUND':'none found',
+      rugHist?esc(rugHist.description||rugHist.name):(others?`Dev made ${others} other coin(s); none flagged as rugs.`:'No earlier coins from this dev found.'));
+    const pools=new Set();(rc.markets||[]).forEach(m=>{pools.add(m.pubkey);pools.add(m.liquidityA);pools.add(m.liquidityB);pools.add(m.liquidityAAccount);pools.add(m.liquidityBAccount)});
+    const holders=(rc.topHolders||[]).filter(h=>!pools.has(h.owner)&&!pools.has(h.address)).slice(0,10);
+    const t=holders.reduce((s,h)=>s+(h.pct||0),0);if(holders.length&&t>0.5){add(t<R.top10Max?'pass':'fail','Top 10 holders',pct(t),`Liquidity pool not counted. Your rule: under ${R.top10Max}%.`)}
+    else add('unknown','Top 10 holders','?','Not reported: check on Axiom.');
+    let ins=null;
+    if(sup&&rc.insiderNetworks?.length)ins=100*rc.insiderNetworks.reduce((s,n)=>s+(n.currentHolding||0),0)/sup;
+    else if(rc.topHolders?.length&&holders.length&&t>0.5)ins=rc.topHolders.filter(h=>h.insider).reduce((s,h)=>s+(h.pct||0),0);
+    if(ins!=null)add(ins<R.insiderMax?'pass':'fail','Bundles / insiders',pct(ins),`Supply held by linked "insider" wallets (RugCheck, ${rc.graphInsidersDetected||0} found). Confirm bundle % on Axiom.`);
+    else add('unknown','Bundles / insiders','?','Check bundle and sniper % on Axiom.');
+    risks.filter(r=>r!==rugHist&&r.level==='danger').forEach(r=>add('fail',esc(r.name),'danger',esc(r.description||'')));
+  }
+  if(main){
+    const s=[...(main.info?.socials||[]),...(main.info?.websites||[]).map(w=>({type:'website',url:w.url}))];
+    add(s.length?'pass':'fail','Socials',s.length?s.length+' link(s)':'none',s.length?'Tap them below and check they look real and active.':'No social links listed.');
+    const liq=main.liquidity?.usd||0;add(liq>=R.minLiq?'pass':'fail','Liquidity',usd(liq),`At least ${usd(R.minLiq)}.`);
+    const v5=main.volume?.m5||0,b=main.txns?.m5?.buys||0,se=main.txns?.m5?.sells||0;
+    add(v5>=R.minVol5&&b>=R.minBuys5?'pass':'fail','Volume (last 5 min)',usd(v5),`${b} buys / ${se} sells. Need ${usd(R.minVol5)}+ and ${R.minBuys5}+ buys.`);
+  }
+  return {rows,main};
+}
+
+function render(mint,{rows,main},rc){
+  const fails=rows.filter(r=>r.st==='fail'),unk=rows.filter(r=>r.st==='unknown');
+  const v=fails.length?['v-fail','Skip it',`Fails ${fails.length} of your rules: ${fails.map(r=>r.name).join(', ')}.`]
+    :unk.length?['v-warn','Maybe: confirm first',`Passes what could be checked. Still confirm: ${unk.map(r=>r.name).join(', ')}.`]
+    :['v-pass','Fits your rules','Every check passed. That does not make it safe: keep your stop-loss.'];
+  const b=main?.baseToken||{},img=main?.info?.imageUrl;
+  const fee=R.size*R.feePct/100*2+R.txFee*3,be=100*fee/R.size;
+  const now=new Date(),ts=new Date(now.getTime()+R.timeStop*60000);
+  const soc=[...(main?.info?.socials||[]).map(s=>[s.type,s.url]),...(main?.info?.websites||[]).map(w=>[w.label||'website',w.url])];
+  $('out').innerHTML=`
+  <div class="coin">${img?`<img src="${esc(img)}" alt="">`:''}<div><h2>${esc(b.name||'Unknown coin')} ${b.symbol?'$'+esc(b.symbol):''}</h2>
+  <p>MC ${usd(main?.marketCap||main?.fdv)} · ${esc(mint.slice(0,4))}…${esc(mint.slice(-4))}</p></div></div>
+  <div class="verdict ${v[0]}"><h2>${v[1]}</h2><p>${esc(v[2])}</p></div>
+  <ul>${rows.map(r=>`<li class="row ${r.st}"><span class="dot">${r.st==='pass'?'✓':r.st==='fail'?'✕':'?'}</span><span><b>${r.name}</b><small>${r.note}</small></span><span class="val">${esc(r.val)}</span></li>`).join('')}</ul>
+  <div class="links">
+    <button type="button" id="cp">Copy address</button>
+    ${main?.url?`<a href="${esc(main.url)}" target="_blank" rel="noopener">DexScreener</a>`:''}
+    <a href="https://rugcheck.xyz/tokens/${esc(mint)}" target="_blank" rel="noopener">RugCheck</a>
+    ${soc.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}
+  </div>
+  <div class="plan"><h2>If you enter: your plan</h2>
+    <div><span>Size</span><b>${R.size} SOL</b></div>
+    <div><span>Sell 50%</span><b>at 2x</b></div>
+    <div><span>Sell the rest</span><b>at 4x or trailing stop</b></div>
+    <div><span>Stop-loss</span><b>${R.sl}%</b></div>
+    <div><span>Time stop (if entering now)</span><b>${hm(ts)}</b></div>
+    <div><span>Fees for the trade</span><b>≈ ${fee.toFixed(3)} SOL: needs +${be.toFixed(0)}% to break even</b></div>
+  </div>`;
+  $('cp').onclick=async e=>{try{await navigator.clipboard.writeText(mint);e.target.textContent='Copied'}catch{e.target.textContent=mint}};
+  save({mint,name:b.symbol||mint.slice(0,6),v:v[1],t:Date.now()});
+}
+
+function hist(){try{return JSON.parse(localStorage.getItem('cc-hist')||'[]')}catch{return[]}}
+function save(e){try{const h=[e,...hist().filter(x=>x.mint!==e.mint)].slice(0,8);localStorage.setItem('cc-hist',JSON.stringify(h))}catch{}showHist()}
+function showHist(){const h=hist();$('hist').innerHTML=h.length?'<h2>Recent checks</h2>'+h.map(x=>`<button type="button" data-m="${esc(x.mint)}"><span>${esc(x.name)}</span><span>${esc(x.v)} · ${hm(new Date(x.t))}</span></button>`).join(''):'';
+  $('hist').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('q').value=b.dataset.m;check()})}
+
+let busy=false;
+async function check(){
+  if(busy)return;const text=$('q').value.trim();if(!text)return;busy=true;
+  $('out').innerHTML='<p class="load">Checking DexScreener and RugCheck</p>';
+  try{
+    const {mint,pairs}=await resolve(text);
+    const rc=await get(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`).catch(()=>null);
+    if(!pairs.length&&!rc?.token)throw new Error('Neither DexScreener nor RugCheck knows this address. Is it a Solana coin?');
+    render(mint,evaluate(mint,pairs,rc),rc);
+  }catch(e){$('out').innerHTML=`<p class="err">${esc(e.message==='The user aborted a request.'?'Timed out. Try again.':e.message)}</p>`}
+  busy=false;
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();check()});
+$('paste').addEventListener('click',async()=>{try{$('q').value=await navigator.clipboard.readText();check()}catch{$('q').focus()}});
+showHist();
+}
+</script>
+</body>
+</html>
