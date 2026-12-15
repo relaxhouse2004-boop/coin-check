@@ -62,7 +62,7 @@ ul{list-style:none;padding:0;margin:0}
 <script>
 {
 // ---- your rules (edit here) ----
-const R={minMig:5,maxMig:15,devMax:5,top10Max:30,insiderMax:15,minLiq:15000,minVol5:3000,minBuys5:20,size:0.2,feePct:1,txFee:0.002,sl:-35,timeStop:60};
+const R={minMig:5,maxMig:10,devMax:5,top10Max:30,insiderMax:15,minLiq:15000,minVol5:3000,minBuys5:20,size:0.2,feePct:1,txFee:0.002,sl:-35,timeStop:60};
 const CURVES=['pumpfun','bags','launchlab','meteoradbc','moonshot','moonit','boop','believe'];
 
 const $=id=>document.getElementById(id);
@@ -91,7 +91,7 @@ async function resolve(text){
   return {mint:list[0],pairs:[]};
 }
 
-function evaluate(mint,pairs,rc){
+function evaluate(mint,pairs,rc,twins){
   const rows=[],add=(st,name,val,note)=>rows.push({st,name,val,note});
   const own=pairs.filter(p=>p.baseToken?.address===mint);
   const amm=own.filter(p=>!CURVES.includes(p.dexId)).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));
@@ -101,6 +101,13 @@ function evaluate(mint,pairs,rc){
   if(!own.length)add('unknown','Migrated','no pairs','DexScreener has no trading pair for this coin yet.');
   else if(!amm.length)add('fail','Migrated','still on curve',`Only on ${main.dexId}. Your rule: skip until it migrates.`);
   else add('pass','Migrated','yes',`Trading on ${main.dexId}.`);
+  // origin: real pump.fun coins have an address ending in "pump"; PumpSwap pools for other tokens are often copycats
+  if(amm.length){
+    if(/pump$/.test(mint))add('pass','Real pump.fun coin','yes','Address ends in "pump".');
+    else if(main.dexId==='pumpswap')add('fail','Real pump.fun coin','NO','On PumpSwap but the address does not end in "pump": likely a copycat pool, not a real migration.');
+    else add('unknown','Real pump.fun coin','no',`Not a pump.fun launch (on ${esc(main.dexId)}). Your rules were tested on pump.fun coins only.`);
+  }
+  if(twins&&twins.length)add('unknown','Same-name copies',twins.length+' other',`${twins.length} other coin(s) named ${esc(main?.baseToken?.symbol||'')} launched in the last 6 h. Make sure this is the one you mean.`);
   // timing
   if(amm.length&&main.pairCreatedAt){
     const m=(now-main.pairCreatedAt)/60000;
@@ -187,7 +194,13 @@ async function check(){
     const {mint,pairs}=await resolve(text);
     const rc=await get(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`).catch(()=>null);
     if(!pairs.length&&!rc?.token)throw new Error('Neither DexScreener nor RugCheck knows this address. Is it a Solana coin?');
-    render(mint,evaluate(mint,pairs,rc),rc);
+    const sym=(pairs.find(p=>p.baseToken?.address===mint)||pairs[0])?.baseToken?.symbol;
+    let twins=[];
+    if(sym){const sr=await get('https://api.dexscreener.com/latest/dex/search?q='+encodeURIComponent(sym)).catch(()=>null);
+      const seen=new Set();(sr?.pairs||[]).forEach(p=>{const a=p.baseToken?.address;
+        if(p.chainId==='solana'&&a&&a!==mint&&(p.baseToken.symbol||'').toLowerCase()===sym.toLowerCase()&&p.pairCreatedAt&&Date.now()-p.pairCreatedAt<6*3600e3)seen.add(a)});
+      twins=[...seen]}
+    render(mint,evaluate(mint,pairs,rc,twins),rc);
   }catch(e){$('out').innerHTML=`<p class="err">${esc(e.message==='The user aborted a request.'?'Timed out. Try again.':e.message)}</p>`}
   busy=false;
 }
